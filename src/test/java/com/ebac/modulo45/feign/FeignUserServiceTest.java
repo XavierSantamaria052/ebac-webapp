@@ -37,7 +37,7 @@ class FeignUserServiceTest {
     @Test
     public void testCreateUser() {
         Usuario usuario = Usuario.builder()
-                .nombre("Ruben")
+                .nombre("Xavier")
                 .edad(29)
                 .build();
         ResponseWrapper<Usuario> responseWrapper = feignService.createUser(usuario);

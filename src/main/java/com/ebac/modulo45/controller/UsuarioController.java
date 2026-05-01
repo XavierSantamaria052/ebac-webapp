@@ -52,30 +52,33 @@ public class UsuarioController {
         modelAndView.setViewName("formulario-usuario");
 
         Usuario usuario = Usuario.creaUsuarioVacio();
-        Telefono telefono = usuario.getTelefonos().get(0);
+        List<Telefono> telefonos = new ArrayList<>(usuario.getTelefonos());
+        Telefono telefono = telefonos.get(0);
         model.addAttribute("propositoFormulario", "Crear usuario");
 
         if (!Objects.isNull(idUsuario) && !idUsuario.isEmpty()) {
             ResponseWrapper<Usuario> usuarioResponse = feignUserService.getUserById(Integer.parseInt(idUsuario));
             if (usuarioResponse.isSuccess()) {
                 usuario = usuarioResponse.getResponseEntity().getBody();
-                // Solo extraemos el primer telefono (En caso de tener)
-                // Actividad sugerida: Generar funcionalidad para retornar todos los telefonos en caso de tener mas de 1 y generar el formulario correspondiente
-                if (usuario.getTelefonos().size() > 0) {
-                    telefono = usuario.getTelefonos().get(0);
+
+                // Actividad: Retornamos TODOS los teléfonos en caso de tener más de 1
+                if (usuario.getTelefonos() != null && usuario.getTelefonos().size() > 0) {
+                    telefonos = new ArrayList<>(usuario.getTelefonos());
+                    telefono = telefonos.get(0); // primer teléfono para el formulario
                 }
                 model.addAttribute("propositoFormulario", "Actualizar usuario");
             }
         }
 
         model.addAttribute("usuario", usuario);
-        model.addAttribute("telefono", telefono);
+        model.addAttribute("telefono", telefono);   // primer teléfono (para el formulario)
+        model.addAttribute("telefonos", telefonos); // lista completa (actividad 4)
         return modelAndView;
     }
 
     @RequestMapping(value = "/guardar-usuario", method = RequestMethod.POST)
     public ResponseEntity<Response> saveUserConfiguration(HttpServletRequest request) {
-        log.info("Guardando información de Walmart para usuario {}", request.getParameter("GPSServerUser"));
+        log.info("Guardando información de usuario {}", request.getParameter("FormUsuarioNombre"));
         HttpStatus statusCode = HttpStatus.OK;
         Response response = null;
 
@@ -87,25 +90,49 @@ public class UsuarioController {
             String telefonoLada = request.getParameter("FormTelefonoLada");
             String telefonoNumero = request.getParameter("FormTelefonoNumero");
 
-            // Validar informacion recibida
-            // ...
+            // Validar información recibida
+            if (usuarioId == null || usuarioId.isEmpty()) {
+                throw new IllegalArgumentException("El ID de usuario es requerido");
+            }
+            if (usuarioNombre == null || usuarioNombre.trim().isEmpty()) {
+                throw new IllegalArgumentException("El nombre del usuario es requerido");
+            }
+            if (usuarioEdad == null || usuarioEdad.trim().isEmpty()) {
+                throw new IllegalArgumentException("La edad del usuario es requerida");
+            }
+            if (!usuarioEdad.matches("\\d+")) {
+                throw new IllegalArgumentException("La edad debe ser un número válido");
+            }
+            if (Integer.parseInt(usuarioEdad) <= 0 || Integer.parseInt(usuarioEdad) > 120) {
+                throw new IllegalArgumentException("La edad debe estar entre 1 y 120");
+            }
+            if (telefonoTipo == null || telefonoTipo.trim().isEmpty()) {
+                throw new IllegalArgumentException("El tipo de teléfono es requerido");
+            }
+            if (telefonoLada == null || telefonoLada.trim().isEmpty()) {
+                throw new IllegalArgumentException("La lada del teléfono es requerida");
+            }
+            if (!telefonoLada.matches("\\d+")) {
+                throw new IllegalArgumentException("La lada debe ser un número válido");
+            }
+            if (telefonoNumero == null || telefonoNumero.trim().isEmpty()) {
+                throw new IllegalArgumentException("El número de teléfono es requerido");
+            }
 
-            // Si el usuarioId tiene informacion se trata de una actualizacion por lo tanto seteamos el id recibido
+            // Si el usuarioId tiene información se trata de una actualización
             Usuario.UsuarioBuilder usuarioBuilder = Usuario.builder();
             if (!usuarioId.equals("0")) {
                 usuarioBuilder = usuarioBuilder.idUsuario(Integer.parseInt(usuarioId));
             }
 
-            // En caso de haber agregado la funcionalidad para editar mas de 1 telefono, esta seccion se debera adecuar
-            // para recibir todos los telefonos y realizar el guardado/actualizacion
-
-            //Generamos el telefono recibido
+            // Generamos el teléfono recibido
             Telefono telefono = Telefono.builder()
                     .tipoTelefono(telefonoTipo)
                     .lada(Integer.parseInt(telefonoLada))
                     .numero(telefonoNumero)
                     .build();
-            //Generamos el usuario
+
+            // Generamos el usuario
             Usuario usuario = usuarioBuilder
                     .nombre(usuarioNombre)
                     .edad(Integer.parseInt(usuarioEdad))
@@ -117,10 +144,17 @@ public class UsuarioController {
                 ErrorResponse errorResponse = new ErrorResponse();
                 errorResponse.addMessage(user.getMessage());
                 response = errorResponse;
-
                 statusCode = HttpStatus.resolve(user.getResponseEntity().getStatusCodeValue());
             }
-        } catch(Exception e) {
+
+        } catch (IllegalArgumentException e) {
+            log.warn("Error de validación: {}", e.getMessage());
+            ErrorResponse errorResponse = new ErrorResponse();
+            errorResponse.addMessage(e.getMessage());
+            response = errorResponse;
+            statusCode = HttpStatus.BAD_REQUEST;
+        } catch (Exception e) {
+            log.error("Error inesperado: {}", e.getMessage());
             statusCode = HttpStatus.BAD_REQUEST;
         }
 
